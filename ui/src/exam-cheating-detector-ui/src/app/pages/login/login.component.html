@@ -1,0 +1,76 @@
+<main class="auth-page">
+  <section class="auth-hero" aria-label="Exam monitoring platform">
+    <button class="theme-toggle" type="button" (click)="themeService.toggle()">
+      {{ themeService.mode() === 'dark' ? 'Light' : 'Dark' }} mode
+    </button>
+
+    <div class="auth-shell">
+      <aside class="auth-panel auth-panel--brand">
+        <div class="brand-lockup">
+          <span class="brand-mark" aria-hidden="true">EV</span>
+          <span>ExamVault AI</span>
+        </div>
+        <h1>Secure exam integrity, without slowing the room down.</h1>
+        <p>
+          Monitor sessions, surface suspicious activity, and keep admin review fast with risk-based evidence.
+        </p>
+        <div class="auth-metrics" aria-label="Monitoring capabilities">
+          
+        </div>
+      </aside>
+
+      <section class="auth-panel auth-card" aria-labelledby="login-title">
+        <div class="eyebrow">Welcome back</div>
+        <h2 id="login-title">Sign in</h2>
+        <p class="muted">Use your student or administrator account.</p>
+
+        <form [formGroup]="form" (ngSubmit)="onSubmit()" class="form-stack" novalidate>
+          <label class="field">
+            <span>Email address</span>
+            <input
+              type="email"
+              formControlName="email"
+              placeholder="student@exam.com"
+              autocomplete="email"
+              [class.is-invalid]="!!fieldError('email')"
+            />
+            <small *ngIf="fieldError('email')" class="field-error">{{ fieldError('email') }}</small>
+          </label>
+
+          <label class="field">
+            <span>Password</span>
+            <input
+              type="password"
+              formControlName="password"
+              placeholder="Enter your password"
+              autocomplete="current-password"
+              [class.is-invalid]="!!fieldError('password')"
+            />
+            <small *ngIf="fieldError('password')" class="field-error">{{ fieldError('password') }}</small>
+          </label>
+
+          <div *ngIf="errorMessage()" class="alert alert--danger" role="alert">
+            {{ errorMessage() }}
+          </div>
+
+          <button class="btn btn--primary btn--block" type="submit" [disabled]="loading()">
+            <span class="spinner" *ngIf="loading()" aria-hidden="true"></span>
+            {{ loading() ? 'Signing in' : 'Sign in' }}
+          </button>
+        </form>
+
+        <div class="auth-links">
+          <span>New here?</span>
+          <a routerLink="/signup-student">Student signup</a>
+          <a routerLink="/signup-admin">Admin signup</a>
+        </div>
+
+        <div class="demo-credentials">
+          <span>Demo accounts</span>
+          <code>student&#64;exam.com / Student&#64;123</code>
+          <code>admin&#64;exam.com / Admin&#64;123</code>
+        </div>
+      </section>
+    </div>
+  </section>
+</main>

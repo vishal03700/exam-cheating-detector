@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using ExamCheatingDetector.API.DTOs;
 using ExamCheatingDetector.API.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -26,8 +27,15 @@ public class ExamController : ControllerBase
         if (studentId == 0)
             return Unauthorized(new { message = "Invalid token." });
 
-        var exam = await _examService.StartExamAsync(studentId);
-        return Ok(exam);
+        try
+        {
+            var exam = await _examService.StartExamAsync(studentId);
+            return Ok(exam);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
     }
 
     // PATCH api/exam/{examId}/end
@@ -56,6 +64,32 @@ public class ExamController : ControllerBase
 
         if (exam == null)
             return NotFound(new { message = "Exam not found." });
+
+        return Ok(exam);
+    }
+
+    // GET api/exam
+    [HttpGet]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> GetAllExams()
+    {
+        var exams = await _examService.GetAllExamsAsync();
+        return Ok(exams);
+    }
+
+    // GET api/exam/active
+    [HttpGet("active")]
+    [Authorize(Roles = "Student")]
+    public async Task<IActionResult> GetActiveExam()
+    {
+        var studentId = GetStudentId();
+        if (studentId == 0)
+            return Unauthorized(new { message = "Invalid token." });
+
+        var exam = await _examService.GetActiveExamByStudentAsync(studentId);
+
+        if (exam == null)
+            return NotFound(new { message = "No active exam found." });
 
         return Ok(exam);
     }

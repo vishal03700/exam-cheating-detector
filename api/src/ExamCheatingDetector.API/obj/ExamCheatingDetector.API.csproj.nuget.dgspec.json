@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj": {}
+    "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector copy 3/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj": {}
   },
   "projects": {
-    "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj": {
+    "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector copy 3/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj",
+        "projectUniqueName": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector copy 3/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj",
         "projectName": "ExamCheatingDetector.API",
-        "projectPath": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj",
+        "projectPath": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector copy 3/api/src/ExamCheatingDetector.API/ExamCheatingDetector.API.csproj",
         "packagesPath": "/Users/vishal/.nuget/packages/",
-        "outputPath": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector/api/src/ExamCheatingDetector.API/obj/",
+        "outputPath": "/Users/vishal/Desktop/cert/hrblock/exam-cheating-detector copy 3/api/src/ExamCheatingDetector.API/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "/Users/vishal/.nuget/NuGet/NuGet.Config"

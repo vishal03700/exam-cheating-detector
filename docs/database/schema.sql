@@ -53,3 +53,13 @@ CREATE TABLE Alerts (
 INSERT INTO Users (FullName, Email, Password, Role) VALUES
 ('John Student', 'student@exam.com', '$2a$11$TGKkBMDNKBpnEDqkAGpVbOE5v1k3Hy6Z8aLJr2OhH/X7VTGMzj4Ky', 'Student'),
 ('Admin User',   'admin@exam.com',   '$2a$11$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2uheWG/igi',   'Admin');
+
+-- =============================================
+-- Indexes
+-- =============================================
+
+CREATE INDEX IX_Exams_StudentId ON Exams(StudentId);
+CREATE INDEX IX_ActivityLogs_ExamId ON ActivityLogs(ExamId);
+CREATE INDEX IX_ActivityLogs_LoggedAt ON ActivityLogs(LoggedAt);
+CREATE INDEX IX_Alerts_ExamId ON Alerts(ExamId);
+CREATE INDEX IX_RiskScores_ExamId ON RiskScores(ExamId);

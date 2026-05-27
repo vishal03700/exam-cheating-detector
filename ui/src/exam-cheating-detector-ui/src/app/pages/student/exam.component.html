@@ -1,0 +1,226 @@
+<div class="app-page">
+  <header class="topbar">
+    <div class="brand-lockup" aria-label="Exam Monitor">
+      <span class="brand-mark" aria-hidden="true">EC</span>
+      <span>Exam Monitor</span>
+    </div>
+    <nav class="topbar__actions" aria-label="Student actions">
+      <button class="btn btn--ghost" type="button" (click)="themeService.toggle()">
+        {{ themeService.mode() === 'dark' ? 'Light' : 'Dark' }}
+      </button>
+      <button class="btn btn--danger" type="button" (click)="onLogout()">Logout</button>
+    </nav>
+  </header>
+
+  <main class="page-shell">
+    <section class="page-hero page-hero--student">
+      <div>
+        <div class="eyebrow">Student workspace</div>
+        <h1>Computer Science sample test</h1>
+        <p>Welcome, {{ studentName() }}.</p>
+      </div>
+      <div class="hero-status">
+        <span class="status-dot" [class.status-dot--live]="examState() === 'active'"></span>
+        <span>{{ examState() === 'active' ? 'Monitoring active' : examState() === 'completed' ? 'Test completed' : 'Ready' }}</span>
+      </div>
+    </section>
+
+    <div *ngIf="error()" class="alert alert--danger" role="alert">
+      <span>{{ error() }}</span>
+      <button class="btn btn--text" type="button" (click)="retry()">Retry</button>
+    </div>
+
+    <section class="student-grid student-grid--test">
+      <article class="surface exam-console sample-test">
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Sample MCQ test</div>
+            <h2>{{ sampleTest()?.title || 'Computer Science MCQ Sample Test' }}</h2>
+          </div>
+          <span class="badge" [class.badge--success]="examState() === 'active'" [class.badge--neutral]="examState() !== 'active'">
+            {{ examState() | titlecase }}
+          </span>
+        </div>
+
+        <div *ngIf="loading()" class="skeleton-block" aria-label="Loading exam state"></div>
+
+        <ng-container *ngIf="!loading()">
+          <div *ngIf="examState() !== 'active' && !result()" class="test-start">
+            <div class="session-meter session-meter--compact">
+              <span>5</span>
+              <small>questions</small>
+            </div>
+            <div class="button-row">
+              <button class="btn btn--primary" type="button" (click)="onStartExam()" [disabled]="loading()">
+                <span class="spinner" *ngIf="loading()" aria-hidden="true"></span>
+                Start test
+              </button>
+            </div>
+          </div>
+
+          <ng-container *ngIf="examState() === 'active' && !result()">
+            <div class="test-status-grid">
+              <div>
+                <span>Remaining</span>
+                <strong>{{ remainingLabel() }}</strong>
+              </div>
+              <div>
+                <span>Elapsed</span>
+                <strong>{{ elapsedLabel() }}</strong>
+              </div>
+              <div>
+                <span>Answered</span>
+                <strong>{{ answeredCount() }}/{{ questions().length || 5 }}</strong>
+              </div>
+            </div>
+
+            <div *ngIf="sampleLoading()" class="skeleton-block" aria-label="Loading sample test"></div>
+
+            <div *ngIf="sampleError()" class="alert alert--danger" role="alert">
+              <span>{{ sampleError() }}</span>
+              <button class="btn btn--text" type="button" (click)="retry()">Retry</button>
+            </div>
+
+            <ng-container *ngIf="!sampleLoading() && !sampleError() && currentQuestion() as question">
+              <nav class="question-nav" aria-label="Questions">
+                <button
+                  *ngFor="let item of questions(); let index = index; trackBy: trackByQuestionId"
+                  type="button"
+                  [class.is-active]="index === currentQuestionIndex()"
+                  [class.is-answered]="isAnswered(item)"
+                  (click)="goToQuestion(index)"
+                >
+                  {{ index + 1 }}
+                </button>
+              </nav>
+
+              <section class="question-panel" aria-labelledby="question-title">
+                <div class="question-panel__meta">
+                  <span>Question {{ currentQuestionIndex() + 1 }} of {{ questions().length }}</span>
+                  <span *ngIf="selectedOption(question.id)">Selected {{ selectedOption(question.id) }}</span>
+                </div>
+                <h3 id="question-title">{{ question.text }}</h3>
+
+                <div class="option-list" role="radiogroup" [attr.aria-label]="question.text">
+                  <button
+                    *ngFor="let option of question.options"
+                    class="option-row"
+                    type="button"
+                    role="radio"
+                    [attr.aria-checked]="selectedOption(question.id) === option.key"
+                    [class.is-selected]="selectedOption(question.id) === option.key"
+                    (click)="selectOption(question.id, option.key)"
+                  >
+                    <span class="option-key">{{ option.key }}</span>
+                    <span>{{ option.text }}</span>
+                  </button>
+                </div>
+              </section>
+
+              <footer class="test-actions">
+                <div class="button-row">
+                  <button class="btn btn--ghost" type="button" (click)="goToPreviousQuestion()" [disabled]="currentQuestionIndex() === 0">
+                    Previous
+                  </button>
+                  <button class="btn btn--secondary" type="button" (click)="goToNextQuestion()" [disabled]="currentQuestionIndex() === questions().length - 1">
+                    Next
+                  </button>
+                </div>
+                <button class="btn btn--primary" type="button" (click)="onSubmitTest(false)" [disabled]="submitLoading() || sampleLoading()">
+                  <span class="spinner" *ngIf="submitLoading()" aria-hidden="true"></span>
+                  Submit test
+                </button>
+              </footer>
+            </ng-container>
+          </ng-container>
+
+          <section *ngIf="result()" class="result-panel" aria-labelledby="result-title">
+            <div class="result-score">
+              <div>
+                <div class="eyebrow">Final result</div>
+                <h2 id="result-title">{{ result()?.score }}/{{ result()?.totalQuestions }}</h2>
+                <p class="muted">{{ scorePercent() }}% score | Attempted time: {{ attemptedDurationLabel() }}</p>
+              </div>
+              <span class="badge" [class.badge--success]="(result()?.score || 0) >= 3" [class.badge--warning]="(result()?.score || 0) < 3">
+                {{ result()?.correctAnswers }} correct
+              </span>
+            </div>
+
+            <div class="result-list">
+              <article *ngFor="let item of result()?.questions || []; trackBy: trackByResultId" class="result-row">
+                <div>
+                  <strong>{{ item.questionText }}</strong>
+                  <small>Your answer: {{ item.selectedOption || 'Not answered' }} | Correct answer: {{ item.correctOption }}</small>
+                </div>
+                <span class="badge" [ngClass]="resultClass(item.isCorrect)">
+                  {{ item.isCorrect ? 'Correct' : 'Incorrect' }}
+                </span>
+              </article>
+            </div>
+
+            <button class="btn btn--primary" type="button" (click)="onStartExam()" [disabled]="loading()">
+              Start new test
+            </button>
+          </section>
+        </ng-container>
+      </article>
+
+      <aside class="surface monitor-panel">
+        <section
+          *ngIf="examState() === 'active' || cameraStatus() !== 'idle'"
+          class="monitor-camera"
+          [class.monitor-camera--active]="cameraStatus() === 'active'"
+          [class.monitor-camera--inactive]="cameraStatus() !== 'active'"
+          aria-label="Camera preview"
+        >
+          <header class="monitor-camera__header">
+            <div>
+              <div class="eyebrow">Webcam preview</div>
+              <strong>Camera</strong>
+            </div>
+            <span>{{ cameraStatusLabel() }}</span>
+          </header>
+          <video
+            *ngIf="cameraStatus() === 'active'"
+            #cameraPreview
+            autoplay
+            muted
+            playsinline
+            aria-label="Live webcam preview"
+          ></video>
+          <div *ngIf="cameraStatus() !== 'active'" class="camera-placeholder">
+            {{ cameraMessage() || cameraStatusLabel() }}
+          </div>
+        </section>
+
+        <div class="section-heading">
+          <div>
+            <div class="eyebrow">Integrity signals</div>
+            <h2>Monitoring</h2>
+          </div>
+        </div>
+        <div class="signal-list">
+          <div *ngFor="let event of monitoredEvents" class="signal-item">
+            <span aria-hidden="true"></span>
+            <strong>{{ event }}</strong>
+          </div>
+        </div>
+
+        <dl *ngIf="exam()" class="detail-list detail-list--monitor">
+          <div>
+            <dt>Exam ID</dt>
+            <dd>#{{ exam()?.id }}</dd>
+          </div>
+          <div>
+            <dt>Start time</dt>
+            <dd>{{ exam()?.startTime | date:'shortTime' }}</dd>
+          </div>
+          <div *ngIf="exam()?.endTime">
+            <dt>End time</dt>
+            <dd>{{ exam()?.endTime | date:'shortTime' }}</dd>
+          </div>
+        </dl>
+      </aside>
+    </section>
+  </main>
+</div>

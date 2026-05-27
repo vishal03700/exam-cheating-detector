@@ -29,4 +29,62 @@ public class AuthController : ControllerBase
 
         return Ok(response);
     }
+
+    [HttpPost("signup")]
+    public async Task<IActionResult> Signup([FromBody] RegisterRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
+        var response = await _authService.RegisterAsync(request);
+
+        if (response == null)
+            return BadRequest(new { message = "Email already exists or role is invalid." });
+
+        return Ok(response);
+    }
+
+    [HttpPost("signup/student")]
+    public async Task<IActionResult> SignupStudent([FromBody] SignupRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
+        var registerRequest = new RegisterRequest
+        {
+            FullName = request.FullName,
+            Email = request.Email,
+            Password = request.Password,
+            Role = "Student"
+        };
+
+        var response = await _authService.RegisterAsync(registerRequest);
+
+        if (response == null)
+            return BadRequest(new { message = "Email already exists or role is invalid." });
+
+        return Ok(response);
+    }
+
+    [HttpPost("signup/admin")]
+    public async Task<IActionResult> SignupAdmin([FromBody] SignupRequest request)
+    {
+        if (!ModelState.IsValid)
+            return BadRequest(ModelState);
+
+        var registerRequest = new RegisterRequest
+        {
+            FullName = request.FullName,
+            Email = request.Email,
+            Password = request.Password,
+            Role = "Admin"
+        };
+
+        var response = await _authService.RegisterAsync(registerRequest);
+
+        if (response == null)
+            return BadRequest(new { message = "Email already exists or role is invalid." });
+
+        return Ok(response);
+    }
 }

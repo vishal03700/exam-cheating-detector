@@ -1,0 +1,313 @@
+<div class="app-page">
+  <header class="topbar">
+    <div class="brand-lockup" aria-label="Exam Monitor">
+      <span class="brand-mark" aria-hidden="true">EC</span>
+      <span>Exam Monitor</span>
+    </div>
+    <nav class="topbar__actions" aria-label="Admin actions">
+      <button class="btn btn--ghost" type="button" (click)="themeService.toggle()">
+        {{ themeService.mode() === 'dark' ? 'Light' : 'Dark' }}
+      </button>
+      <button class="btn btn--danger" type="button" (click)="onLogout()">Logout</button>
+    </nav>
+  </header>
+
+  <main class="page-shell">
+    <section class="page-hero">
+      <div>
+        <div class="eyebrow">Admin dashboard</div>
+        <h1>Exam integrity review</h1>
+        <p>Welcome, {{ adminName() }}. Review sessions, investigate activity logs, and acknowledge alerts.</p>
+      </div>
+      <button class="btn btn--primary" type="button" (click)="loadData(true)" [disabled]="loading()">
+        <span class="spinner" *ngIf="loading()" aria-hidden="true"></span>
+        Refresh
+      </button>
+    </section>
+
+    <div *ngIf="error()" class="alert alert--danger" role="alert">{{ error() }}</div>
+
+    <section class="stats-grid" aria-label="Dashboard analytics">
+      <article class="stat-card">
+        <span>Total exams</span>
+        <strong>{{ stats().totalExams }}</strong>
+      </article>
+      <article class="stat-card stat-card--success">
+        <span>Active sessions</span>
+        <strong>{{ stats().activeExams }}</strong>
+      </article>
+      <article class="stat-card stat-card--warning">
+        <span>Open alerts</span>
+        <strong>{{ stats().unacknowledgedAlerts }}</strong>
+      </article>
+      <article class="stat-card stat-card--danger">
+        <span>High severity</span>
+        <strong>{{ stats().highAlerts }}</strong>
+      </article>
+    </section>
+
+    <section class="surface">
+      <div class="section-heading section-heading--stacked">
+        <div>
+          <div class="eyebrow">Exam sessions</div>
+          <h2>All exams</h2>
+        </div>
+        <div class="toolbar">
+          <label class="search-field">
+            <span class="sr-only">Search exams</span>
+            <input
+              type="search"
+              [ngModel]="examSearch()"
+              (ngModelChange)="setExamSearch($event)"
+              placeholder="Search student or exam ID"
+            />
+          </label>
+          <label class="select-field">
+            <span class="sr-only">Filter exam status</span>
+            <select [ngModel]="examStatusFilter()" (ngModelChange)="setExamStatus($event)">
+              <option value="all">All statuses</option>
+              <option value="Active">Active</option>
+              <option value="Completed">Completed</option>
+            </select>
+          </label>
+        </div>
+      </div>
+
+      <div *ngIf="loading()" class="table-skeleton">
+        <span></span><span></span><span></span><span></span>
+      </div>
+
+      <div *ngIf="!loading() && filteredExams().length === 0" class="empty-state">
+        <strong>No exams found</strong>
+        <span>Adjust your filters or refresh the dashboard.</span>
+      </div>
+
+      <div *ngIf="!loading() && filteredExams().length > 0" class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>
+                <button type="button" (click)="toggleExamSort('studentName')">Student <span>{{ examSortLabel('studentName') }}</span></button>
+              </th>
+              <th>
+                <button type="button" (click)="toggleExamSort('status')">Status <span>{{ examSortLabel('status') }}</span></button>
+              </th>
+              <th>
+                <button type="button" (click)="toggleExamSort('startTime')">Start <span>{{ examSortLabel('startTime') }}</span></button>
+              </th>
+              <th>
+                <button type="button" (click)="toggleExamSort('endTime')">End <span>{{ examSortLabel('endTime') }}</span></button>
+              </th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let exam of pagedExams(); trackBy: trackById">
+              <td>
+                <strong>{{ exam.studentName }}</strong>
+                <span class="table-subtitle">Exam #{{ exam.id }} - Student #{{ exam.studentId }}</span>
+              </td>
+              <td>
+                <span class="badge" [class.badge--success]="exam.status === 'Active'" [class.badge--neutral]="exam.status !== 'Active'">
+                  {{ exam.status }}
+                </span>
+              </td>
+              <td>{{ exam.startTime | date:'medium' }}</td>
+              <td>{{ exam.endTime ? (exam.endTime | date:'medium') : 'Not ended' }}</td>
+              <td>
+                <button class="btn btn--secondary btn--sm" type="button" (click)="openExamDetail(exam)">View details</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="pagination" *ngIf="filteredExams().length > 0">
+        <span>Page {{ examPage() }} of {{ examTotalPages() }}</span>
+        <div>
+          <button class="btn btn--ghost btn--sm" type="button" (click)="changeExamPage(-1)" [disabled]="examPage() === 1">Previous</button>
+          <button class="btn btn--ghost btn--sm" type="button" (click)="changeExamPage(1)" [disabled]="examPage() === examTotalPages()">Next</button>
+        </div>
+      </footer>
+    </section>
+
+    <section class="surface">
+      <div class="section-heading section-heading--stacked">
+        <div>
+          <div class="eyebrow">Risk alerts</div>
+          <h2>Recent alerts</h2>
+        </div>
+        <div class="segmented-control" role="group" aria-label="Alert filter">
+          <button type="button" [class.is-active]="alertFilter() === 'all'" (click)="setAlertFilter('all')">All</button>
+          <button type="button" [class.is-active]="alertFilter() === 'unacknowledged'" (click)="setAlertFilter('unacknowledged')">Open</button>
+          <button type="button" [class.is-active]="alertFilter() === 'high'" (click)="setAlertFilter('high')">High</button>
+          <button type="button" [class.is-active]="alertFilter() === 'standard'" (click)="setAlertFilter('standard')">Standard</button>
+        </div>
+      </div>
+
+      <div *ngIf="filteredAlerts().length === 0" class="empty-state">
+        <strong>No alerts to review</strong>
+        <span>New threshold alerts will appear here.</span>
+      </div>
+
+      <div *ngIf="filteredAlerts().length > 0" class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>
+                <button type="button" (click)="toggleAlertSort('examId')">Exam <span>{{ alertSortLabel('examId') }}</span></button>
+              </th>
+              <th>
+                <button type="button" (click)="toggleAlertSort('severity')">Severity <span>{{ alertSortLabel('severity') }}</span></button>
+              </th>
+              <th>Message</th>
+              <th>
+                <button type="button" (click)="toggleAlertSort('isAcknowledged')">Status <span>{{ alertSortLabel('isAcknowledged') }}</span></button>
+              </th>
+              <th>
+                <button type="button" (click)="toggleAlertSort('createdAt')">Created <span>{{ alertSortLabel('createdAt') }}</span></button>
+              </th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr *ngFor="let alert of pagedAlerts(); trackBy: trackById">
+              <td>#{{ alert.examId }}</td>
+              <td>
+                <span class="badge" [class.badge--danger]="alert.severity === 'High'" [class.badge--warning]="alert.severity === 'Standard'">
+                  {{ alert.severity }}
+                </span>
+              </td>
+              <td>{{ alert.message }}</td>
+              <td>
+                <span class="badge" [class.badge--success]="alert.isAcknowledged" [class.badge--warning]="!alert.isAcknowledged">
+                  {{ alert.isAcknowledged ? 'Acknowledged' : 'Open' }}
+                </span>
+              </td>
+              <td>{{ alert.createdAt | date:'medium' }}</td>
+              <td>
+                <button
+                  *ngIf="!alert.isAcknowledged"
+                  class="btn btn--secondary btn--sm"
+                  type="button"
+                  (click)="acknowledgeAlert(alert.id)"
+                >
+                  Acknowledge
+                </button>
+                <span *ngIf="alert.isAcknowledged" class="muted">Done</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <footer class="pagination" *ngIf="filteredAlerts().length > 0">
+        <span>Page {{ alertPage() }} of {{ alertTotalPages() }}</span>
+        <div>
+          <button class="btn btn--ghost btn--sm" type="button" (click)="changeAlertPage(-1)" [disabled]="alertPage() === 1">Previous</button>
+          <button class="btn btn--ghost btn--sm" type="button" (click)="changeAlertPage(1)" [disabled]="alertPage() === alertTotalPages()">Next</button>
+        </div>
+      </footer>
+    </section>
+  </main>
+</div>
+
+<div class="modal-backdrop" *ngIf="selectedExam()" (click)="closeExamDetail()"></div>
+<aside class="detail-drawer" *ngIf="selectedExam()" role="dialog" aria-modal="true" aria-labelledby="exam-detail-title">
+  <header class="detail-drawer__header">
+    <div>
+      <div class="eyebrow">Exam detail</div>
+      <h2 id="exam-detail-title">Exam #{{ selectedExam()?.id }}</h2>
+    </div>
+    <button class="icon-button" type="button" (click)="closeExamDetail()" aria-label="Close exam detail">x</button>
+  </header>
+
+  <div *ngIf="detailLoading()" class="drawer-loading">
+    <div class="skeleton-block"></div>
+    <div class="skeleton-block skeleton-block--short"></div>
+  </div>
+
+  <ng-container *ngIf="!detailLoading()">
+    <dl class="detail-list detail-list--drawer">
+      <div>
+        <dt>Student</dt>
+        <dd>{{ selectedExam()?.studentName }}</dd>
+      </div>
+      <div>
+        <dt>Status</dt>
+        <dd>{{ selectedExam()?.status }}</dd>
+      </div>
+      <div>
+        <dt>Estimated risk score</dt>
+        <dd>{{ estimatedRisk() }}</dd>
+      </div>
+      <div>
+        <dt>Activity logs</dt>
+        <dd>{{ selectedActivityLogs().length }}</dd>
+      </div>
+      <div>
+        <dt>Exam alerts</dt>
+        <dd>{{ selectedExamAlerts().length }}</dd>
+      </div>
+    </dl>
+
+    <section class="drawer-section">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Activity evidence</div>
+          <h3>Logs</h3>
+        </div>
+      </div>
+
+      <div *ngIf="selectedActivityLogs().length === 0" class="empty-state empty-state--compact">
+        <strong>No activity logs</strong>
+        <span>This exam has no recorded events.</span>
+      </div>
+
+      <div class="timeline" *ngIf="selectedActivityLogs().length > 0">
+        <article *ngFor="let log of selectedActivityLogs(); trackBy: trackById" class="timeline-item">
+          <span aria-hidden="true"></span>
+          <div>
+            <strong>{{ log.eventType }}</strong>
+            <small>{{ log.loggedAt | date:'medium' }}</small>
+            <p *ngIf="log.eventDetail">{{ log.eventDetail }}</p>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="drawer-section">
+      <div class="section-heading">
+        <div>
+          <div class="eyebrow">Exam alerts</div>
+          <h3>Alerts</h3>
+        </div>
+      </div>
+
+      <div *ngIf="selectedExamAlerts().length === 0" class="empty-state empty-state--compact">
+        <strong>No alerts</strong>
+        <span>No alert threshold has been reached for this exam.</span>
+      </div>
+
+      <div class="alert-stack" *ngIf="selectedExamAlerts().length > 0">
+        <article *ngFor="let alert of selectedExamAlerts(); trackBy: trackById" class="alert-row">
+          <div>
+            <span class="badge" [class.badge--danger]="alert.severity === 'High'" [class.badge--warning]="alert.severity === 'Standard'">
+              {{ alert.severity }}
+            </span>
+            <strong>{{ alert.message }}</strong>
+            <small>{{ alert.createdAt | date:'medium' }}</small>
+          </div>
+          <button
+            *ngIf="!alert.isAcknowledged"
+            class="btn btn--secondary btn--sm"
+            type="button"
+            (click)="acknowledgeAlert(alert.id)"
+          >
+            Acknowledge
+          </button>
+        </article>
+      </div>
+    </section>
+  </ng-container>
+</aside>

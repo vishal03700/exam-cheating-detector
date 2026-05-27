@@ -27,4 +27,22 @@ public class AlertRepository
             .OrderByDescending(a => a.CreatedAt)
             .ToListAsync();
     }
+
+    public async Task<List<Alert>> GetAllAlertsAsync()
+    {
+        return await _db.Alerts
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+    }
+
+    public async Task<Alert?> AcknowledgeAlertAsync(int alertId)
+    {
+        var alert = await _db.Alerts.FirstOrDefaultAsync(a => a.Id == alertId);
+        if (alert == null) return null;
+
+        alert.IsAcknowledged = true;
+        _db.Alerts.Update(alert);
+        await _db.SaveChangesAsync();
+        return alert;
+    }
 }

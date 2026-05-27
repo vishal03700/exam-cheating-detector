@@ -22,25 +22,141 @@ public class AuthService
 
     public async Task<LoginResponse?> LoginAsync(LoginRequest request)
     {
+        // First check if user is an admin
+        var admin = await _db.Admins
+            .FirstOrDefaultAsync(a => a.Email == request.Email);
+
+        if (admin != null)
+        {
+            bool adminPasswordValid = await VerifyPasswordAsync(request.Password, admin.Password, admin);
+            if (!adminPasswordValid) return null;
+
+            var adminToken = GenerateToken(admin);
+
+            return new LoginResponse
+            {
+                Token    = adminToken,
+                Role     = admin.Role,
+                FullName = admin.FullName,
+                UserId   = admin.Id
+            };
+        }
+
+        // Then check if user is a regular user
         var user = await _db.Users
             .FirstOrDefaultAsync(u => u.Email == request.Email);
 
         if (user == null) return null;
 
-        bool passwordValid = BCrypt.Net.BCrypt.Verify(request.Password, user.Password);
-        if (!passwordValid) return null;
+        bool userPasswordValid = await VerifyPasswordAsync(request.Password, user.Password, user);
+        if (!userPasswordValid) return null;
 
-        var token = GenerateToken(user);
+        var userToken = GenerateToken(user);
 
         return new LoginResponse
         {
-            Token    = token,
+            Token    = userToken,
             Role     = user.Role,
-            FullName = user.FullName
+            FullName = user.FullName,
+            UserId   = user.Id
         };
     }
 
-    private string GenerateToken(User user)
+    public async Task<LoginResponse?> RegisterAsync(RegisterRequest request)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+
+        if (await _db.Admins.AnyAsync(a => a.Email.ToLower() == normalizedEmail) ||
+            await _db.Users.AnyAsync(u => u.Email.ToLower() == normalizedEmail))
+        {
+            return null;
+        }
+
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.Password);
+
+        if (string.Equals(request.Role, "Admin", StringComparison.OrdinalIgnoreCase))
+        {
+            var admin = new Admin
+            {
+                FullName = request.FullName.Trim(),
+                Email = request.Email.Trim(),
+                Password = passwordHash,
+                Role = "Admin",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Admins.Add(admin);
+            await _db.SaveChangesAsync();
+
+            return new LoginResponse
+            {
+                Token = GenerateToken(admin),
+                Role = admin.Role,
+                FullName = admin.FullName,
+                UserId = admin.Id
+            };
+        }
+
+        if (string.Equals(request.Role, "Student", StringComparison.OrdinalIgnoreCase))
+        {
+            var user = new User
+            {
+                FullName = request.FullName.Trim(),
+                Email = request.Email.Trim(),
+                Password = passwordHash,
+                Role = "Student",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Users.Add(user);
+            await _db.SaveChangesAsync();
+
+            return new LoginResponse
+            {
+                Token = GenerateToken(user),
+                Role = user.Role,
+                FullName = user.FullName,
+                UserId = user.Id
+            };
+        }
+
+        return null;
+    }
+
+    private async Task<bool> VerifyPasswordAsync(string plainTextPassword, string storedPassword, dynamic user)
+    {
+        if (string.IsNullOrWhiteSpace(storedPassword))
+            return false;
+
+        if (!IsPotentialBcryptHash(storedPassword))
+        {
+            if (storedPassword == plainTextPassword)
+            {
+                var newHash = BCrypt.Net.BCrypt.HashPassword(plainTextPassword);
+                user.Password = newHash;
+                await _db.SaveChangesAsync();
+                return true;
+            }
+
+            return false;
+        }
+
+        try
+        {
+            return BCrypt.Net.BCrypt.Verify(plainTextPassword, storedPassword);
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsPotentialBcryptHash(string hash)
+    {
+        return hash.StartsWith("$2a$") || hash.StartsWith("$2b$") || hash.StartsWith("$2y$");
+    }
+
+    private string GenerateToken(dynamic user)
     {
         var key   = new SymmetricSecurityKey(
                         Encoding.UTF8.GetBytes(_config["Jwt:Key"]!));

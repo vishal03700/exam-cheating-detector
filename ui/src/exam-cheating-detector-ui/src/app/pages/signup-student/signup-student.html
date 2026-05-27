@@ -1,0 +1,61 @@
+<main class="auth-page">
+  <button class="theme-toggle" type="button" (click)="themeService.toggle()">
+    {{ themeService.mode() === 'dark' ? 'Light' : 'Dark' }} mode
+  </button>
+
+  <section class="auth-shell auth-shell--compact">
+    <aside class="auth-panel auth-panel--brand">
+      <div class="brand-lockup">
+        <span class="brand-mark" aria-hidden="true">EC</span>
+        <span>Exam Monitor</span>
+      </div>
+      <h1>Student registration</h1>
+      <p>Create a monitored exam account and start secure sessions from the student workspace.</p>
+    </aside>
+
+    <section class="auth-panel auth-card" aria-labelledby="student-signup-title">
+      <div class="eyebrow">Student access</div>
+      <h2 id="student-signup-title">Create account</h2>
+      <p class="muted">Your session can start immediately after signup.</p>
+
+      <form [formGroup]="form" (ngSubmit)="onSubmit()" class="form-stack" novalidate>
+        <label class="field">
+          <span>Full name</span>
+          <input type="text" formControlName="fullName" placeholder="Alex Morgan" autocomplete="name" [class.is-invalid]="!!fieldError('fullName')" />
+          <small *ngIf="fieldError('fullName')" class="field-error">{{ fieldError('fullName') }}</small>
+        </label>
+
+        <label class="field">
+          <span>Email address</span>
+          <input type="email" formControlName="email" placeholder="student@exam.com" autocomplete="email" [class.is-invalid]="!!fieldError('email')" />
+          <small *ngIf="fieldError('email')" class="field-error">{{ fieldError('email') }}</small>
+        </label>
+
+        <label class="field">
+          <span>Password</span>
+          <input type="password" formControlName="password" placeholder="At least 8 characters" autocomplete="new-password" [class.is-invalid]="!!fieldError('password')" />
+          <small *ngIf="fieldError('password')" class="field-error">{{ fieldError('password') }}</small>
+        </label>
+
+        <label class="field">
+          <span>Confirm password</span>
+          <input type="password" formControlName="confirmPassword" placeholder="Repeat password" autocomplete="new-password" [class.is-invalid]="!!fieldError('confirmPassword')" />
+          <small *ngIf="fieldError('confirmPassword')" class="field-error">{{ fieldError('confirmPassword') }}</small>
+        </label>
+
+        <div *ngIf="errorMessage()" class="alert alert--danger" role="alert">{{ errorMessage() }}</div>
+
+        <button class="btn btn--primary btn--block" type="submit" [disabled]="loading()">
+          <span class="spinner" *ngIf="loading()" aria-hidden="true"></span>
+          {{ loading() ? 'Creating account' : 'Create student account' }}
+        </button>
+      </form>
+
+      <div class="auth-links">
+        <span>Already registered?</span>
+        <a routerLink="/login">Sign in</a>
+        <a routerLink="/signup-admin">Admin signup</a>
+      </div>
+    </section>
+  </section>
+</main>

@@ -19,7 +19,8 @@ public class ActivityService
         { "PASTE",            3m },
         { "RIGHT_CLICK",      1m },
         { "IDLE_TIMEOUT",     4m },
-        { "FULLSCREEN_EXIT",  4m }
+        { "FULLSCREEN_EXIT",  4m },
+        { "KEYBOARD_SHORTCUT", 3m }
     };
 
     public ActivityService(

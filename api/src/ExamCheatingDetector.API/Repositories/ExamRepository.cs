@@ -15,6 +15,11 @@ public class ExamRepository
 
     public async Task<Exam> StartExamAsync(int studentId)
     {
+        var existingActiveExam = await _db.Exams
+            .FirstOrDefaultAsync(e => e.StudentId == studentId && e.Status == "Active");
+        if (existingActiveExam != null)
+            throw new InvalidOperationException("Student already has an active exam.");
+
         var exam = new Exam
         {
             StudentId = studentId,
@@ -59,5 +64,19 @@ public class ExamRepository
         return await _db.Exams
             .Include(e => e.Student)
             .FirstOrDefaultAsync(e => e.Id == examId);
+    }
+
+    public async Task<List<Exam>> GetAllExamsAsync()
+    {
+        return await _db.Exams
+            .Include(e => e.Student)
+            .OrderByDescending(e => e.StartTime)
+            .ToListAsync();
+    }
+
+    public async Task<Exam?> GetActiveExamByStudentAsync(int studentId)
+    {
+        return await _db.Exams
+            .FirstOrDefaultAsync(e => e.StudentId == studentId && e.Status == "Active");
     }
 }
