@@ -191,6 +191,11 @@
           <div *ngIf="cameraStatus() !== 'active'" class="camera-placeholder">
             {{ cameraMessage() || cameraStatusLabel() }}
           </div>
+          <div *ngIf="visionWarnings().length > 0" class="alert-stack monitor-camera__alerts" aria-live="polite">
+            <div *ngFor="let warning of visionWarnings()" class="alert alert--danger" role="alert">
+              {{ warning }}
+            </div>
+          </div>
         </section>
 
         <div class="section-heading">

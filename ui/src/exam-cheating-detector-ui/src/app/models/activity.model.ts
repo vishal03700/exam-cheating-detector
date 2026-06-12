@@ -7,6 +7,8 @@ export type ActivityEventType =
   | 'IDLE_TIMEOUT'
   | 'FULLSCREEN_EXIT'
   | 'KEYBOARD_SHORTCUT'
+  | 'VISION_MULTIPLE_FACES'
+  | 'VISION_MOBILE_PHONE'
   | string;
 
 export interface ActivityLogRequest {

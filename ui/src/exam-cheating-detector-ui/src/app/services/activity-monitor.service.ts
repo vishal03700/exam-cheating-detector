@@ -68,6 +68,24 @@ export class ActivityMonitorService {
     return this.http.get<ActivityLogResponse[]>(`${this.apiUrl}/${examId}`);
   }
 
+  recordEvent(eventType: ActivityEventType, detail: string, showWarning = true): void {
+    if (!this.monitoring || this.examId <= 0) {
+      return;
+    }
+
+    const request: ActivityLogRequest = {
+      examId: this.examId,
+      eventType,
+      eventDetail: detail
+    };
+
+    if (showWarning) {
+      this.showWarning(eventType, detail);
+    }
+
+    this.persistEvent(request);
+  }
+
   private onVisibilityChange = (): void => {
     if (document.hidden) {
       this.logEvent('TAB_SWITCH', 'Student switched tab');
@@ -124,18 +142,10 @@ export class ActivityMonitorService {
   };
 
   private logEvent(eventType: ActivityEventType, detail: string): void {
-    if (!this.monitoring || this.examId <= 0) {
-      return;
-    }
+    this.recordEvent(eventType, detail);
+  }
 
-    const request: ActivityLogRequest = {
-      examId: this.examId,
-      eventType,
-      eventDetail: detail
-    };
-
-    this.showWarning(eventType, detail);
-
+  private persistEvent(request: ActivityLogRequest): void {
     this.logActivity(request).subscribe({
       error: () => {
         if (!this.eventLogFailureNotified) {
@@ -160,7 +170,7 @@ export class ActivityMonitorService {
   private describeShortcut(event: KeyboardEvent): string {
     const parts: string[] = [];
     if (event.ctrlKey) parts.push('Ctrl');
-    if (event.metaKey) parts.push('Meta');
+    if (event.metaKey) parts.push('Ctrl');
     if (event.altKey) parts.push('Alt');
     if (event.shiftKey) parts.push('Shift');
     parts.push(event.key.length === 1 ? event.key.toUpperCase() : event.key);

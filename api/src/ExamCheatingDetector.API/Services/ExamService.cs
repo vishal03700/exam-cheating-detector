@@ -1,38 +1,21 @@
-using ExamCheatingDetector.API.Data;
 using ExamCheatingDetector.API.DTOs;
 using ExamCheatingDetector.API.Repositories;
-using Microsoft.EntityFrameworkCore;
 
 namespace ExamCheatingDetector.API.Services;
 
 public class ExamService
 {
     private readonly ExamRepository _examRepository;
-    private readonly AppDbContext _db;
 
-    public ExamService(ExamRepository examRepository, AppDbContext db)
+    public ExamService(ExamRepository examRepository)
     {
         _examRepository = examRepository;
-        _db = db;
     }
 
     public async Task<ExamResponse> StartExamAsync(int studentId)
     {
         var exam = await _examRepository.StartExamAsync(studentId);
-        var student = await _db.Users.FirstOrDefaultAsync(u => u.Id == studentId);
-        var startTime = NormalizeUtc(exam.StartTime);
-        var endTime = NormalizeUtc(exam.EndTime);
-
-        return new ExamResponse
-        {
-            Id          = exam.Id,
-            StudentId   = exam.StudentId,
-            StudentName = student?.FullName ?? string.Empty,
-            StartTime   = startTime,
-            EndTime     = endTime,
-            DurationSeconds = CalculateDurationSeconds(startTime, endTime),
-            Status      = exam.Status
-        };
+        return MapExamResponse(exam, exam.Student?.FullName ?? string.Empty);
     }
 
     public async Task<ExamResponse?> EndExamAsync(int examId, int studentId)
@@ -41,20 +24,7 @@ public class ExamService
 
         if (exam == null) return null;
 
-        var student = await _db.Users.FirstOrDefaultAsync(u => u.Id == studentId);
-        var startTime = NormalizeUtc(exam.StartTime);
-        var endTime = NormalizeUtc(exam.EndTime);
-
-        return new ExamResponse
-        {
-            Id          = exam.Id,
-            StudentId   = exam.StudentId,
-            StudentName = student?.FullName ?? string.Empty,
-            StartTime   = startTime,
-            EndTime     = endTime,
-            DurationSeconds = CalculateDurationSeconds(startTime, endTime),
-            Status      = exam.Status
-        };
+        return MapExamResponse(exam, exam.Student?.FullName ?? string.Empty);
     }
 
     public async Task<ExamResponse?> GetExamAsync(int examId)
@@ -62,41 +32,15 @@ public class ExamService
         var exam = await _examRepository.GetExamByIdAsync(examId);
 
         if (exam == null) return null;
-        var startTime = NormalizeUtc(exam.StartTime);
-        var endTime = NormalizeUtc(exam.EndTime);
 
-        return new ExamResponse
-        {
-            Id          = exam.Id,
-            StudentId   = exam.StudentId,
-            StudentName = exam.Student.FullName,
-            StartTime   = startTime,
-            EndTime     = endTime,
-            DurationSeconds = CalculateDurationSeconds(startTime, endTime),
-            Status      = exam.Status
-        };
+        return MapExamResponse(exam, exam.Student.FullName);
     }
 
     public async Task<List<ExamResponse>> GetAllExamsAsync()
     {
         var exams = await _examRepository.GetAllExamsAsync();
 
-        return exams.Select(e =>
-        {
-            var startTime = NormalizeUtc(e.StartTime);
-            var endTime = NormalizeUtc(e.EndTime);
-
-            return new ExamResponse
-            {
-                Id          = e.Id,
-                StudentId   = e.StudentId,
-                StudentName = e.Student.FullName,
-                StartTime   = startTime,
-                EndTime     = endTime,
-                DurationSeconds = CalculateDurationSeconds(startTime, endTime),
-                Status      = e.Status
-            };
-        }).ToList();
+        return exams.Select(exam => MapExamResponse(exam, exam.Student.FullName)).ToList();
     }
 
     public async Task<ExamResponse?> GetActiveExamByStudentAsync(int studentId)
@@ -105,19 +49,33 @@ public class ExamService
 
         if (exam == null) return null;
 
-        var student = await _db.Users.FirstOrDefaultAsync(u => u.Id == studentId);
+        return MapExamResponse(exam, exam.Student.FullName);
+    }
+
+    private static ExamResponse MapExamResponse(Models.Exam exam, string studentName)
+    {
         var startTime = NormalizeUtc(exam.StartTime);
         var endTime = NormalizeUtc(exam.EndTime);
+        var latestActivity = exam.ActivityLogs
+            .OrderByDescending(log => log.LoggedAt)
+            .FirstOrDefault();
+        var latestActivityAt = NormalizeUtc(latestActivity?.LoggedAt);
+        var riskScore = exam.RiskScore?.Score ?? 0m;
 
         return new ExamResponse
         {
-            Id          = exam.Id,
-            StudentId   = exam.StudentId,
-            StudentName = student?.FullName ?? string.Empty,
-            StartTime   = startTime,
-            EndTime     = endTime,
+            Id = exam.Id,
+            StudentId = exam.StudentId,
+            StudentName = studentName,
+            StartTime = startTime,
+            EndTime = endTime,
             DurationSeconds = CalculateDurationSeconds(startTime, endTime),
-            Status      = exam.Status
+            RiskScore = riskScore,
+            IsFlagged = RiskPolicy.IsFlagged(riskScore),
+            LatestActivityType = latestActivity?.EventType,
+            LatestActivityDetail = latestActivity?.EventDetail,
+            LatestActivityAt = latestActivityAt,
+            Status = exam.Status
         };
     }
 

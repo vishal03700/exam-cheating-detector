@@ -40,7 +40,8 @@ public class ExamRepository
         _db.RiskScores.Add(riskScore);
         await _db.SaveChangesAsync();
 
-        return exam;
+        return await GetExamByIdAsync(exam.Id)
+            ?? throw new InvalidOperationException("Unable to load the started exam.");
     }
 
     public async Task<Exam?> EndExamAsync(int examId, int studentId)
@@ -56,13 +57,15 @@ public class ExamRepository
         exam.Status  = "Completed";
 
         await _db.SaveChangesAsync();
-        return exam;
+        return await GetExamByIdAsync(examId);
     }
 
     public async Task<Exam?> GetExamByIdAsync(int examId)
     {
         return await _db.Exams
             .Include(e => e.Student)
+            .Include(e => e.RiskScore)
+            .Include(e => e.ActivityLogs)
             .FirstOrDefaultAsync(e => e.Id == examId);
     }
 
@@ -70,6 +73,8 @@ public class ExamRepository
     {
         return await _db.Exams
             .Include(e => e.Student)
+            .Include(e => e.RiskScore)
+            .Include(e => e.ActivityLogs)
             .OrderByDescending(e => e.StartTime)
             .ToListAsync();
     }
@@ -77,6 +82,9 @@ public class ExamRepository
     public async Task<Exam?> GetActiveExamByStudentAsync(int studentId)
     {
         return await _db.Exams
+            .Include(e => e.Student)
+            .Include(e => e.RiskScore)
+            .Include(e => e.ActivityLogs)
             .FirstOrDefaultAsync(e => e.StudentId == studentId && e.Status == "Active");
     }
 }

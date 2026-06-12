@@ -10,19 +10,6 @@ public class ActivityService
     private readonly RiskScoreRepository   _riskScoreRepo;
     private readonly AlertRepository       _alertRepo;
 
-    // Weight per event type
-    private static readonly Dictionary<string, decimal> EventWeights = new()
-    {
-        { "TAB_SWITCH",       3m },
-        { "WINDOW_BLUR",      2m },
-        { "COPY",             3m },
-        { "PASTE",            3m },
-        { "RIGHT_CLICK",      1m },
-        { "IDLE_TIMEOUT",     4m },
-        { "FULLSCREEN_EXIT",  4m },
-        { "KEYBOARD_SHORTCUT", 3m }
-    };
-
     public ActivityService(
         ActivityLogRepository activityRepo,
         RiskScoreRepository   riskScoreRepo,
@@ -79,7 +66,7 @@ public class ActivityService
         if (riskScore == null) return;
 
         // Add weight for this event
-        var weight = EventWeights.GetValueOrDefault(eventType, 1m);
+        var weight = RiskPolicy.GetWeight(eventType);
         riskScore.Score += weight;
 
         await _riskScoreRepo.UpdateScoreAsync(riskScore);
@@ -92,7 +79,7 @@ public class ActivityService
     {
         var existingAlerts = await _alertRepo.GetAlertsByExamAsync(examId);
 
-        if (score >= 20)
+        if (score >= RiskPolicy.HighAlertThreshold)
         {
             bool highExists = existingAlerts
                 .Any(a => a.Severity == "High");
@@ -102,13 +89,13 @@ public class ActivityService
                 await _alertRepo.CreateAlertAsync(new Alert
                 {
                     ExamId    = examId,
-                    Message   = $"High cheating risk detected. Score: {score}",
+                    Message   = $"High cheating risk detected. Risk score: {score}. User flagged for review.",
                     Severity  = "High",
                     CreatedAt = DateTime.UtcNow
                 });
             }
         }
-        else if (score >= 10)
+        else if (score >= RiskPolicy.StandardAlertThreshold)
         {
             bool standardExists = existingAlerts
                 .Any(a => a.Severity == "Standard");
@@ -118,7 +105,7 @@ public class ActivityService
                 await _alertRepo.CreateAlertAsync(new Alert
                 {
                     ExamId    = examId,
-                    Message   = $"Suspicious activity detected. Score: {score}",
+                    Message   = $"Suspicious activity detected. Risk score: {score}.",
                     Severity  = "Standard",
                     CreatedAt = DateTime.UtcNow
                 });

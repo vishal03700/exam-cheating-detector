@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
@@ -20,6 +20,7 @@ type ExamSortKey = 'studentName' | 'status' | 'startTime' | 'endTime';
 type AlertSortKey = 'severity' | 'isAcknowledged' | 'createdAt' | 'examId';
 
 const PAGE_SIZE = 6;
+const REFRESH_INTERVAL_MS = 15000;
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -28,7 +29,7 @@ const PAGE_SIZE = 6;
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.scss'
 })
-export class AdminDashboardComponent implements OnInit {
+export class AdminDashboardComponent implements OnInit, OnDestroy {
   private examService = inject(ExamService);
   private alertService = inject(AlertService);
   private activityService = inject(ActivityMonitorService);
@@ -54,6 +55,7 @@ export class AdminDashboardComponent implements OnInit {
 
   private examSort = signal<{ key: ExamSortKey; direction: SortDirection }>({ key: 'startTime', direction: 'desc' });
   private alertSort = signal<{ key: AlertSortKey; direction: SortDirection }>({ key: 'createdAt', direction: 'desc' });
+  private refreshInterval: ReturnType<typeof setInterval> | null = null;
 
   stats = computed(() => {
     const exams = this.exams();
@@ -119,11 +121,24 @@ export class AdminDashboardComponent implements OnInit {
   ngOnInit(): void {
     this.adminName.set(this.authService.getFullName() || 'Admin');
     this.loadData();
+    this.refreshInterval = setInterval(() => {
+      this.loadData(false, true);
+      this.refreshSelectedExamDetail();
+    }, REFRESH_INTERVAL_MS);
   }
 
-  loadData(showToast = false): void {
-    this.loading.set(true);
-    this.error.set('');
+  ngOnDestroy(): void {
+    if (this.refreshInterval) {
+      clearInterval(this.refreshInterval);
+      this.refreshInterval = null;
+    }
+  }
+
+  loadData(showToast = false, background = false): void {
+    if (!background) {
+      this.loading.set(true);
+      this.error.set('');
+    }
 
     forkJoin({
       exams: this.examService.getAllExams(),
@@ -132,16 +147,29 @@ export class AdminDashboardComponent implements OnInit {
       next: ({ exams, alerts }) => {
         this.exams.set(exams);
         this.alerts.set(alerts);
-        this.examPage.set(1);
-        this.alertPage.set(1);
-        this.loading.set(false);
+        this.examPage.set(this.clampPage(this.examPage(), this.examTotalPages()));
+        this.alertPage.set(this.clampPage(this.alertPage(), this.alertTotalPages()));
+        if (!background) {
+          this.loading.set(false);
+        }
+
+        const selectedExamId = this.selectedExam()?.id;
+        if (selectedExamId) {
+          const updatedExam = exams.find((exam) => exam.id === selectedExamId);
+          if (updatedExam) {
+            this.selectedExam.set(updatedExam);
+          }
+        }
+
         if (showToast) {
           this.toastService.success('Dashboard refreshed');
         }
       },
       error: (err) => {
-        this.loading.set(false);
-        this.error.set(getApiErrorMessage(err, 'Failed to load dashboard data.'));
+        if (!background) {
+          this.loading.set(false);
+          this.error.set(getApiErrorMessage(err, 'Failed to load dashboard data.'));
+        }
       }
     });
   }
@@ -200,24 +228,7 @@ export class AdminDashboardComponent implements OnInit {
     this.selectedExam.set(exam);
     this.selectedActivityLogs.set([]);
     this.selectedExamAlerts.set([]);
-    this.detailLoading.set(true);
-
-    forkJoin({
-      exam: this.examService.getExam(exam.id),
-      logs: this.activityService.getLogs(exam.id),
-      alerts: this.alertService.getAlertsByExam(exam.id)
-    }).subscribe({
-      next: ({ exam, logs, alerts }) => {
-        this.selectedExam.set(exam);
-        this.selectedActivityLogs.set(logs);
-        this.selectedExamAlerts.set(alerts);
-        this.detailLoading.set(false);
-      },
-      error: (err) => {
-        this.detailLoading.set(false);
-        this.toastService.error('Unable to load exam detail', getApiErrorMessage(err, 'Please try again.'));
-      }
-    });
+    this.refreshSelectedExamDetail(true, true);
   }
 
   closeExamDetail(): void {
@@ -243,19 +254,40 @@ export class AdminDashboardComponent implements OnInit {
     this.authService.logout();
   }
 
-  estimatedRisk(logs = this.selectedActivityLogs()): number {
-    const weights: Record<string, number> = {
-      TAB_SWITCH: 3,
-      WINDOW_BLUR: 2,
-      COPY: 3,
-      PASTE: 3,
-      RIGHT_CLICK: 1,
-      IDLE_TIMEOUT: 4,
-      FULLSCREEN_EXIT: 4,
-      KEYBOARD_SHORTCUT: 3
+  latestActivitySummary(exam: Pick<ExamResponse, 'latestActivityType' | 'latestActivityDetail' | 'latestActivityAt'>): string {
+    if (!exam.latestActivityType) {
+      return 'No recent activity';
+    }
+
+    const label = this.eventLabel(exam.latestActivityType);
+    const detail = exam.latestActivityDetail?.trim();
+    const timestamp = exam.latestActivityAt ? ` at ${new Date(exam.latestActivityAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : '';
+    return detail ? `${label}: ${detail}${timestamp}` : `${label}${timestamp}`;
+  }
+
+  eventLabel(eventType: string): string {
+    const labels: Record<string, string> = {
+      TAB_SWITCH: 'Tab switch',
+      WINDOW_BLUR: 'Window blur',
+      COPY: 'Copy attempt',
+      PASTE: 'Paste attempt',
+      RIGHT_CLICK: 'Right click',
+      IDLE_TIMEOUT: 'Idle timeout',
+      FULLSCREEN_EXIT: 'Fullscreen exit',
+      KEYBOARD_SHORTCUT: 'Keyboard shortcut',
+      VISION_MULTIPLE_FACES: 'Multiple faces',
+      VISION_MOBILE_PHONE: 'Mobile phone'
     };
 
-    return logs.reduce((total, log) => total + (weights[log.eventType] || 1), 0);
+    return labels[eventType] || eventType.replace(/_/g, ' ').toLowerCase();
+  }
+
+  formatRisk(score: number | null | undefined): string {
+    if (typeof score !== 'number' || Number.isNaN(score)) {
+      return '0';
+    }
+
+    return score.toFixed(Number.isInteger(score) ? 0 : 1);
   }
 
   trackById(_: number, item: { id: number }): number {
@@ -288,5 +320,33 @@ export class AdminDashboardComponent implements OnInit {
 
   private clampPage(page: number, totalPages: number): number {
     return Math.min(Math.max(page, 1), totalPages);
+  }
+
+  private refreshSelectedExamDetail(showLoading = false, notifyOnError = false): void {
+    const examId = this.selectedExam()?.id;
+    if (!examId) {
+      return;
+    }
+
+    this.detailLoading.set(showLoading);
+
+    forkJoin({
+      exam: this.examService.getExam(examId),
+      logs: this.activityService.getLogs(examId),
+      alerts: this.alertService.getAlertsByExam(examId)
+    }).subscribe({
+      next: ({ exam, logs, alerts }) => {
+        this.selectedExam.set(exam);
+        this.selectedActivityLogs.set(logs);
+        this.selectedExamAlerts.set(alerts);
+        this.detailLoading.set(false);
+      },
+      error: (err) => {
+        this.detailLoading.set(false);
+        if (notifyOnError) {
+          this.toastService.error('Unable to load exam detail', getApiErrorMessage(err, 'Please try again.'));
+        }
+      }
+    });
   }
 }

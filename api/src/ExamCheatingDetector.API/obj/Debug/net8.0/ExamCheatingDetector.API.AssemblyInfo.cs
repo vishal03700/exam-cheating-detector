@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("ExamCheatingDetector.API")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5748033288df69bf082d8239cee0b8d5e78135ae")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+7d292f5b3f1030874e2a6301eff786ea9b88f05c")]
 [assembly: System.Reflection.AssemblyProductAttribute("ExamCheatingDetector.API")]
 [assembly: System.Reflection.AssemblyTitleAttribute("ExamCheatingDetector.API")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

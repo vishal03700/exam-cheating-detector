@@ -106,11 +106,18 @@
               <td>
                 <strong>{{ exam.studentName }}</strong>
                 <span class="table-subtitle">Exam #{{ exam.id }} - Student #{{ exam.studentId }}</span>
+                <span class="table-subtitle">Risk {{ formatRisk(exam.riskScore) }} | {{ exam.isFlagged ? 'Flagged for review' : 'Monitoring' }}</span>
+                <span class="table-subtitle">{{ latestActivitySummary(exam) }}</span>
               </td>
               <td>
-                <span class="badge" [class.badge--success]="exam.status === 'Active'" [class.badge--neutral]="exam.status !== 'Active'">
-                  {{ exam.status }}
-                </span>
+                <div class="status-stack">
+                  <span class="badge" [class.badge--success]="exam.status === 'Active'" [class.badge--neutral]="exam.status !== 'Active'">
+                    {{ exam.status }}
+                  </span>
+                  <span class="badge" [class.badge--danger]="exam.isFlagged" [class.badge--neutral]="!exam.isFlagged">
+                    {{ exam.isFlagged ? 'Flagged' : 'Clear' }}
+                  </span>
+                </div>
               </td>
               <td>{{ exam.startTime | date:'medium' }}</td>
               <td>{{ exam.endTime ? (exam.endTime | date:'medium') : 'Not ended' }}</td>
@@ -238,8 +245,16 @@
         <dd>{{ selectedExam()?.status }}</dd>
       </div>
       <div>
-        <dt>Estimated risk score</dt>
-        <dd>{{ estimatedRisk() }}</dd>
+        <dt>Risk score</dt>
+        <dd>{{ formatRisk(selectedExam()?.riskScore) }}</dd>
+      </div>
+      <div>
+        <dt>Flag status</dt>
+        <dd>{{ selectedExam()?.isFlagged ? 'Flagged' : 'Not flagged' }}</dd>
+      </div>
+      <div>
+        <dt>Latest activity</dt>
+        <dd>{{ latestActivitySummary(selectedExam() || { latestActivityType: null, latestActivityDetail: null, latestActivityAt: null }) }}</dd>
       </div>
       <div>
         <dt>Activity logs</dt>
@@ -268,7 +283,7 @@
         <article *ngFor="let log of selectedActivityLogs(); trackBy: trackById" class="timeline-item">
           <span aria-hidden="true"></span>
           <div>
-            <strong>{{ log.eventType }}</strong>
+            <strong>{{ eventLabel(log.eventType) }}</strong>
             <small>{{ log.loggedAt | date:'medium' }}</small>
             <p *ngIf="log.eventDetail">{{ log.eventDetail }}</p>
           </div>

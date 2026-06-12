@@ -7,6 +7,11 @@ export interface ExamResponse {
   startTime: string;
   endTime: string | null;
   durationSeconds: number | null;
+  riskScore: number;
+  isFlagged: boolean;
+  latestActivityType: string | null;
+  latestActivityDetail: string | null;
+  latestActivityAt: string | null;
   status: ExamStatus;
 }
 
@@ -18,4 +23,9 @@ export interface ExamListResponse {
   startTime: string;
   endTime: string | null;
   durationSeconds: number | null;
+  riskScore: number;
+  isFlagged: boolean;
+  latestActivityType: string | null;
+  latestActivityDetail: string | null;
+  latestActivityAt: string | null;
 }

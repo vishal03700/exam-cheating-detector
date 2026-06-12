@@ -239,6 +239,14 @@
   font-weight: 750;
 }
 
+.monitor-camera__alerts {
+  gap: 8px;
+}
+
+.monitor-camera__alerts .alert {
+  margin: 0;
+}
+
 @media (max-width: 760px) {
   .test-status-grid {
     grid-template-columns: 1fr;

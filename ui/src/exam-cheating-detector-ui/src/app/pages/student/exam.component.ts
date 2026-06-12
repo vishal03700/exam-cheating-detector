@@ -1,11 +1,13 @@
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { Subscription } from 'rxjs';
 import { ExamService } from '../../services/exam.service';
 import { ActivityMonitorService } from '../../services/activity-monitor.service';
 import { AuthService } from '../../services/auth.service';
 import { ThemeService } from '../../services/theme.service';
 import { ToastService } from '../../services/toast.service';
 import { SampleTestService } from '../../services/sample-test.service';
+import { VisionAnalysisResult, VisionService } from '../../services/vision.service';
 import { ExamResponse } from '../../models/exam.model';
 import { SampleQuestion, SampleTestResponse, SampleTestResultResponse } from '../../models/sample-test.model';
 import { getApiErrorMessage } from '../../utils/api-error';
@@ -27,6 +29,7 @@ export class StudentExamComponent implements OnInit, OnDestroy {
   private authService = inject(AuthService);
   themeService = inject(ThemeService);
   private toastService = inject(ToastService);
+  private visionService = inject(VisionService);
 
   @ViewChild('cameraPreview')
   set cameraPreview(element: ElementRef<HTMLVideoElement> | undefined) {
@@ -51,6 +54,7 @@ export class StudentExamComponent implements OnInit, OnDestroy {
   testStartedAt = signal<number | null>(null);
   cameraStatus = signal<CameraStatus>('idle');
   cameraMessage = signal('');
+  visionWarnings = signal<string[]>([]);
 
   monitoredEvents = [
     'Tab switching',
@@ -132,10 +136,17 @@ export class StudentExamComponent implements OnInit, OnDestroy {
 
   private pollInterval: ReturnType<typeof setInterval> | null = null;
   private clockInterval: ReturnType<typeof setInterval> | null = null;
+  private visionInterval: ReturnType<typeof setInterval> | null = null;
   private cameraStream: MediaStream | null = null;
   private cameraVideo?: ElementRef<HTMLVideoElement>;
+  private frameCaptureCanvas: HTMLCanvasElement | null = null;
+  private visionAnalysisSubscription: Subscription | null = null;
   private autoSubmitInFlight = false;
   private readonly answerStoragePrefix = 'ecd_sample_test_answers_';
+  private readonly visionAlertCooldownMs = 15000;
+  private readonly visionCheckIntervalMs = 5000;
+  private visionAnalysisInFlight = false;
+  private visionAlertTimestamps = new Map<string, number>();
 
   ngOnInit(): void {
     this.studentName.set(this.authService.getFullName() || 'Student');
@@ -421,9 +432,11 @@ export class StudentExamComponent implements OnInit, OnDestroy {
       this.cameraStatus.set('active');
       this.cameraMessage.set('Camera Active');
       this.attachCameraStream();
+      this.startVisionMonitoring();
     } catch {
       this.cameraStatus.set('denied');
       this.cameraMessage.set('Camera permission denied. The test can continue without video upload.');
+      this.stopVisionMonitoring();
     }
   }
 
@@ -434,6 +447,8 @@ export class StudentExamComponent implements OnInit, OnDestroy {
   }
 
   private stopWebcam(resetStatus = true): void {
+    this.stopVisionMonitoring();
+
     if (this.cameraStream) {
       this.cameraStream.getTracks().forEach((track) => track.stop());
       this.cameraStream = null;
@@ -447,6 +462,124 @@ export class StudentExamComponent implements OnInit, OnDestroy {
       this.cameraStatus.set('idle');
       this.cameraMessage.set('');
     }
+  }
+
+  private startVisionMonitoring(): void {
+    this.stopVisionMonitoring();
+
+    if (!this.visionService.hasConfiguredApiKey()) {
+      return;
+    }
+
+    this.captureAndAnalyzeFrame();
+    this.visionInterval = setInterval(() => {
+      this.captureAndAnalyzeFrame();
+    }, this.visionCheckIntervalMs);
+  }
+
+  private stopVisionMonitoring(): void {
+    if (this.visionInterval) {
+      clearInterval(this.visionInterval);
+      this.visionInterval = null;
+    }
+
+    this.visionAnalysisSubscription?.unsubscribe();
+    this.visionAnalysisSubscription = null;
+    this.visionAnalysisInFlight = false;
+    this.visionWarnings.set([]);
+    this.visionAlertTimestamps.clear();
+  }
+
+  private captureAndAnalyzeFrame(): void {
+    if (this.visionAnalysisInFlight || this.cameraStatus() !== 'active' || !this.cameraStream) {
+      return;
+    }
+
+    const base64Image = this.captureFrameAsBase64();
+    if (!base64Image) {
+      return;
+    }
+
+    this.visionAnalysisInFlight = true;
+    this.visionAnalysisSubscription?.unsubscribe();
+    this.visionAnalysisSubscription = this.visionService.analyzeImage(base64Image).subscribe({
+      next: (analysis) => {
+        this.applyVisionAnalysis(analysis);
+        this.visionAnalysisInFlight = false;
+      },
+      error: () => {
+        this.visionAnalysisInFlight = false;
+      }
+    });
+  }
+
+  private captureFrameAsBase64(): string | null {
+    const video = this.cameraVideo?.nativeElement;
+    if (!video || video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA || !video.videoWidth || !video.videoHeight) {
+      return null;
+    }
+
+    const canvas = this.frameCaptureCanvas ?? document.createElement('canvas');
+    this.frameCaptureCanvas = canvas;
+
+    const scale = Math.min(1, 640 / video.videoWidth);
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+
+    const context = canvas.getContext('2d');
+    if (!context) {
+      return null;
+    }
+
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+    return dataUrl.split(',')[1] ?? null;
+  }
+
+  private applyVisionAnalysis(analysis: VisionAnalysisResult): void {
+    const warnings: string[] = [];
+
+    if (analysis.multipleFacesDetected) {
+      warnings.push('Multiple faces detected');
+      this.reportVisionViolation('VISION_MULTIPLE_FACES', 'Multiple faces detected in webcam frame.');
+      this.showVisionWarning(
+        'multiple-faces',
+        'Multiple faces detected',
+        'Please ensure only the candidate is visible in the webcam frame.'
+      );
+    }
+
+    if (analysis.mobilePhoneDetected) {
+      warnings.push('Mobile phone detected');
+      this.reportVisionViolation('VISION_MOBILE_PHONE', 'Mobile phone detected in webcam frame.');
+      this.showVisionWarning(
+        'mobile-phone',
+        'Mobile phone detected',
+        'Remove the phone from view to continue the test.'
+      );
+    }
+
+    if (analysis.errorMessage) {
+      this.showVisionWarning('vision-error', 'Vision analysis unavailable', analysis.errorMessage);
+    }
+
+    this.visionWarnings.set(warnings);
+  }
+
+  private showVisionWarning(key: string, title: string, message: string): void {
+    const now = Date.now();
+    const previous = this.visionAlertTimestamps.get(key) ?? 0;
+
+    if (now - previous < this.visionAlertCooldownMs) {
+      return;
+    }
+
+    this.visionAlertTimestamps.set(key, now);
+    this.toastService.warning(title, message);
+  }
+
+  private reportVisionViolation(eventType: 'VISION_MULTIPLE_FACES' | 'VISION_MOBILE_PHONE', detail: string): void {
+    this.activityMonitor.recordEvent(eventType, detail, false);
   }
 
   private autoSubmitIfExpired(): void {
